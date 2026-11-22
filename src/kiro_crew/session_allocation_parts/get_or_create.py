@@ -157,6 +157,26 @@ def _resume_would_move_the_session(provider: Any, stored_cwd: str) -> bool:
     return os.path.normpath(stored_cwd) != os.path.normpath(cwd)
 
 
+def _channel_cwd_moved(key: str, stored_cwd: str) -> bool:
+    """Whether a single-session Slack channel's saved session ran outside its configured folder.
+
+    The configured folder (``slack.channels.<id>.cwd``) wins over the folder the saved
+    session was recorded in, so changing it takes effect on the next start instead of
+    only for a brand-new conversation.
+    """
+    if not stored_cwd:
+        return False
+    try:
+        from kiro_crew.messaging.dispatch import _channel_session_cwd
+
+        configured = _channel_session_cwd(key)
+    except Exception:
+        return False
+    if not configured:
+        return False
+    return os.path.realpath(configured) != os.path.realpath(stored_cwd)
+
+
 def _stored_cwd_is_hidden_scratch(stored_cwd: str, shared_scratch: object) -> bool:
     """Whether a resumed session's recorded cwd is a scratch tree its new process cannot read.
 
@@ -1316,7 +1336,10 @@ async def _get_or_create_impl(
             if not (
                 resume_sid
                 and self._deps.is_acp_provider(provider)
-                and _resume_would_move_the_session(provider, owner._session_map.get_cwd(key))
+                and (
+                    _resume_would_move_the_session(provider, owner._session_map.get_cwd(key))
+                    or _channel_cwd_moved(key, owner._session_map.get_cwd(key))
+                )
             ):
                 return
             # The saved sid stays in the map: the fresh session replaces it once it

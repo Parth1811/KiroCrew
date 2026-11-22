@@ -180,6 +180,24 @@ def test_dispatch_off_without_context_root(monkeypatch, share):
     assert _channel_session_context("slack:C1") == ""
 
 
+# ── hard cwd ──
+
+
+def test_channel_cwd_moved(monkeypatch, tmp_path):
+    import kiro_crew.messaging.dispatch as dispatch
+    from kiro_crew.session_allocation_parts.get_or_create import _channel_cwd_moved
+
+    configured = tmp_path / "configured"
+    configured.mkdir()
+    monkeypatch.setattr(
+        dispatch, "_channel_session_cwd", lambda key: str(configured) if key == "slack:C1" else ""
+    )
+    assert _channel_cwd_moved("slack:C1", str(tmp_path / "old"))
+    assert not _channel_cwd_moved("slack:C1", str(configured))
+    assert not _channel_cwd_moved("slack:C1", "")
+    assert not _channel_cwd_moved("slack:D1", str(tmp_path / "old"))
+
+
 def test_channel_config_reads_context_files():
     from kiro_crew.config.sections_slack import ChannelConfig
 
