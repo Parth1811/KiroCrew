@@ -1418,10 +1418,10 @@ async def handle_message_transport(
         # ── Channel root reply (slack.channel_single_session) ──
         # The turn streamed into the thread under the message that started it;
         # also post the final answer at channel root so the channel reads as one
-        # conversation (MeshClaw behaviour). Top-level messages only.
+        # conversation (MeshClaw behaviour). Thread replies are echoed too, so
+        # every answer in the channel session also shows at channel root.
         if (
-            thread_ts is None
-            and accumulated
+            accumulated
             and not _unfinished
             and is_single_session_channel(channel)
             and _single_session_channels()[1]
