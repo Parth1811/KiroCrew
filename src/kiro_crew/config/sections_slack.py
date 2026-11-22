@@ -305,6 +305,29 @@ class SlackConfig:
             tags=["slack"],
         ),
     )
+    channel_single_session: bool = field(
+        default=False,
+        metadata=_meta(
+            "Channel Single Session",
+            "Run each tracked channel as one continuous conversation, the way "
+            "MeshClaw does: every message in a slack.tracking_channels channel, "
+            "threaded replies included, joins one slack:<channel_id> session. The "
+            "turn streams into a thread under the message that started it. Applies "
+            "only when messaging.use_transport is true and the channel is not in "
+            "review mode. Off by default.",
+            tags=["slack"],
+        ),
+    )
+    channel_root_reply: bool = field(
+        default=True,
+        metadata=_meta(
+            "Channel Root Reply",
+            "With Channel Single Session on, also post the final answer to a "
+            "top-level channel message at channel root, so the channel reads as "
+            "one conversation while the work stays in the thread.",
+            tags=["slack"],
+        ),
+    )
     home_tab_builtin: bool = field(
         default=True,
         metadata=_meta(

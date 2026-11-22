@@ -285,9 +285,51 @@ def flat_dm_session_key(channel: str, thread_ts: str | None, *, enabled: bool) -
     and an ``mpim`` is shared with other people, so neither may collapse into one
     conversation.
     """
+    if is_single_session_channel(channel):
+        return f"{SLACK_NAMESPACE}:{channel}"
     if not enabled or not channel.startswith("D"):
         return None
     return f"{SLACK_NAMESPACE}:{channel}"
+
+
+# Tracked channels that run as one session (slack.channel_single_session).
+# Read from config with a short cache so every key-deriving call site agrees
+# without threading a new argument through each one.
+_SINGLE_CH_CACHE: dict[str, Any] = {"at": -1e9, "ids": frozenset(), "root": True}
+
+
+def _single_session_channels() -> tuple[frozenset[str], bool]:
+    now = time.monotonic()
+    if now - _SINGLE_CH_CACHE["at"] < 5.0:
+        return _SINGLE_CH_CACHE["ids"], _SINGLE_CH_CACHE["root"]
+    ids: frozenset[str] = frozenset()
+    root = True
+    try:
+        from kiro_crew.config import KiroCrewConfig
+
+        cfg = KiroCrewConfig.load()
+        sl = cfg.slack
+        root = getattr(sl, "channel_root_reply", True) is not False
+        transport = getattr(getattr(cfg, "messaging", None), "use_transport", False) is True
+        if getattr(sl, "channel_single_session", False) is True and transport:
+            found = set()
+            for c in sl.tracking_channels or []:
+                cid = str(c.get("channel_id") or "") if isinstance(c, dict) else ""
+                if not cid or cid.startswith("D"):
+                    continue
+                if str(getattr(cfg.channel_config(cid), "activation", "")) == "review":
+                    continue
+                found.add(cid)
+            ids = frozenset(found)
+    except Exception:
+        logger.debug("transport_dispatch: single-session channel lookup failed", exc_info=True)
+    _SINGLE_CH_CACHE.update(at=now, ids=ids, root=root)
+    return ids, root
+
+
+def is_single_session_channel(channel: str) -> bool:
+    """True when *channel* is a tracked channel running as one session."""
+    return bool(channel) and channel in _single_session_channels()[0]
 
 
 @redaction_seams.in_seam(redaction_seams.CHANNELS)
@@ -1371,6 +1413,26 @@ async def handle_message_transport(
             unfinished=_unfinished,
         )
 
+        # ── Channel root reply (slack.channel_single_session) ──
+        # The turn streamed into the thread under the message that started it;
+        # also post the final answer at channel root so the channel reads as one
+        # conversation (MeshClaw behaviour). Top-level messages only.
+        if (
+            thread_ts is None
+            and accumulated
+            and not _unfinished
+            and is_single_session_channel(channel)
+            and _single_session_channels()[1]
+        ):
+            try:
+                from kiro_crew.slack.format import to_slack_mrkdwn
+
+                _root = to_slack_mrkdwn(str(accumulated).strip())
+                if len(_root) > 3800:
+                    _root = _root[:3800].rstrip() + "\n_... full reply in the thread_"
+                await slack.post_message(channel, _root, None)
+            except Exception:
+                logger.debug("transport_dispatch: channel root reply failed", exc_info=True)
         # ── Auto-title the conversation (fire-and-forget) ──
         # The native loop has always titled a thread after its first successful
         # turn, and this path never did — while ``messaging.use_transport``
