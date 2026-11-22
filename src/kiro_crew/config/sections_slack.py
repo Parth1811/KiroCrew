@@ -539,6 +539,14 @@ class ChannelConfig:
             "Respond to all messages in threads where bot was previously @mentioned.",
         ),
     )
+    cwd: str = field(
+        default="",
+        metadata=_meta(
+            "Working Folder",
+            "Absolute folder this channel's single session starts in (with "
+            "slack.channel_single_session). Empty = the default work folder.",
+        ),
+    )
 
     @classmethod
     def from_dict(cls, data: dict) -> ChannelConfig:
@@ -552,6 +560,7 @@ class ChannelConfig:
             activation=activation,
             agent=section.get("agent"),
             thread_follow=section.get("thread_follow"),
+            cwd=str(data.get("cwd") or "") if isinstance(data, dict) else "",
         )
 
 

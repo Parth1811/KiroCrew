@@ -810,6 +810,7 @@ async def _handle_slash(orch: GatewayOrchestrator, payload: dict) -> None:
         handler, _ = entry
         # Stash trigger_id so modal-opening handlers can use it
         orch._last_trigger_id = payload.get("trigger_id", "")  # type: ignore[attr-defined]
+        orch._last_slash_channel = payload.get("channel_id", "")  # type: ignore[attr-defined]
         _spawn(handler(orch, caller_id, args, _respond))
         return
 
@@ -834,3 +835,87 @@ async def _handle_slash(orch: GatewayOrchestrator, payload: dict) -> None:
 
     # Unknown sub-command → help
     _spawn(_respond(_build_help_text(orch.slack_command)))
+
+
+
+# ---------------------------------------------------------------------------
+# /kirocrew gitstatus -- repo status for the channel's folder (fork addition)
+# ---------------------------------------------------------------------------
+
+_SHARED_REPOS_ROOT = os.environ.get("KIROCREW_SHARED_REPOS", "/home/kiro-shared/repos")
+
+
+def _git(repo: str, *args: str) -> str:
+    import subprocess
+
+    r = subprocess.run(
+        ["git", "-C", repo, *args], capture_output=True, text=True, timeout=20,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+    )
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _repo_rows(paths: list[str]) -> tuple[list[str], list[str]]:
+    rows, changed = [], []
+    for path in paths:
+        if not _git(path, "rev-parse", "--git-dir"):
+            continue
+        name = os.path.basename(path.rstrip("/"))
+        branch = _git(path, "rev-parse", "--abbrev-ref", "HEAD") or "?"
+        sha = _git(path, "rev-parse", "--short", "HEAD") or "-"
+        upstream = _git(path, "rev-parse", "--abbrev-ref", "@{u}")
+        ab = _git(path, "rev-list", "--left-right", "--count", "HEAD...@{u}") if upstream else ""
+        ahead, behind = (ab.split() + ["-", "-"])[:2] if ab else ("-", "-")
+        status = _git(path, "status", "--porcelain")
+        lines = status.splitlines() if status else []
+        staged = sum(1 for ln in lines if ln[:1] not in (" ", "?"))
+        dirty = len(lines)
+        rows.append(f"{name[:28]:<28} {branch[:22]:<22} {sha:<8} {ahead:>3}/{behind:<3} {staged:>3} {dirty:>4}")
+        if lines:
+            changed.append(f"*{name}*")
+            changed.extend(f"  `{ln}`" for ln in lines[:15])
+            if len(lines) > 15:
+                changed.append(f"  ...and {len(lines) - 15} more")
+    return rows, changed
+
+
+async def _handle_gitstatus(
+    orch: GatewayOrchestrator, caller_id: str, args: str, respond: Callable
+) -> None:
+    """Git status of the channel's folder repo (or every shared repo). No LLM call."""
+    if not is_owner(caller_id):
+        await respond("⛔ Only the owner can run gitstatus.")
+        return
+    channel = getattr(orch, "_last_slash_channel", "") or ""
+    paths: list[str] = []
+    try:
+        from kiro_crew.config import KiroCrewConfig
+
+        cwd = str(getattr(KiroCrewConfig.load().channel_config(channel), "cwd", "") or "")
+    except Exception:
+        cwd = ""
+    if args.strip() == "all" or not cwd:
+        root = _SHARED_REPOS_ROOT
+        if os.path.isdir(root):
+            paths = sorted(os.path.join(root, d) for d in os.listdir(root))
+        scope = f"all repos in `{root}`"
+    else:
+        paths = [cwd]
+        if os.path.isdir(cwd):
+            paths += sorted(
+                os.path.join(cwd, d) for d in os.listdir(cwd)
+                if os.path.isdir(os.path.join(cwd, d, ".git"))
+            )
+        scope = f"`{cwd}`"
+    rows, changed = await asyncio.to_thread(_repo_rows, paths)
+    if not rows:
+        await respond(f"No git repos found in {scope}.")
+        return
+    header = f"{'repo':<28} {'branch':<22} {'sha':<8} {'ahd/bhd':>7} {'stg':>3} {'dirty':>4}"
+    text = f"*Git status* for {scope}\n```{header}\n" + "\n".join(rows) + "```"
+    if changed:
+        text += "\n" + "\n".join(changed)
+    await respond(text[:11000])
+
+
+register_slash_command("gitstatus", _handle_gitstatus, "git status of this channel's repos (owner-only)")

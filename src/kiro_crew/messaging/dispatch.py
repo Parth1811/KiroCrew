@@ -899,6 +899,10 @@ class ChannelTurns:
                 # (``cwd_blocks_pool``) and the per-session directory carries no
                 # project-local agents of its own.
                 extra["cwd"] = str(await asyncio.to_thread(_toolless_turn_work_dir, session_key))
+            if "cwd" not in extra:
+                _ch_cwd = await asyncio.to_thread(_channel_session_cwd, session_key)
+                if _ch_cwd:
+                    extra["cwd"] = _ch_cwd
             # Bounded by the guard's own countdown: it holds a DONE only while it
             # still has a retry to grant, so this loop runs at most
             # ``1 + _COMPACTION_FAILED_RETRIES`` times. The driver renders through the
@@ -1825,3 +1829,25 @@ _EXPORTS.update(_facade_mirror.install(_sys.modules[__name__], _OWNERS, excluded
 _sys.modules[__name__].__class__ = _facade_mirror.MirroredModule
 #: What a star import binds: every public name of the unsplit module's namespace.
 __all__ = sorted(n for n in set(globals()) | set(_EXPORTS) if not n.startswith("_"))
+
+
+
+def _channel_session_cwd(session_key: str) -> str:
+    """Working folder for a single-session Slack channel (``slack:<C|G id>``).
+
+    Reads the channel's ``cwd`` from config. Returns "" when the key is not a
+    channel session, no folder is set, or the folder is not an absolute, existing
+    directory, so the session falls back to the default work folder.
+    """
+    import os
+
+    prefix, _, cid = (session_key or "").partition(":")
+    if prefix != "slack" or not cid or cid[0] not in "CG" or "." in cid:
+        return ""
+    try:
+        from kiro_crew.config import KiroCrewConfig
+
+        path = str(getattr(KiroCrewConfig.load().channel_config(cid), "cwd", "") or "")
+    except Exception:
+        return ""
+    return path if path and os.path.isabs(path) and os.path.isdir(path) else ""
