@@ -405,7 +405,9 @@ async def handle_message_transport(
         # Only a TOP-LEVEL message moves to channel root. A threaded reply keeps
         # answering inside its thread -- the session merged, the layout did not,
         # and answering at root would strand the reply away from the question.
-        if thread_ts is None:
+        # A single-session CHANNEL keeps the work in a thread under the message;
+        # only the final answer goes to root (channel root reply, below).
+        if thread_ts is None and channel.startswith("D"):
             post_thread_ts = None
 
     # ── Resolve the thread to its OWNING session (mirrors native handle_message) ──
