@@ -1,0 +1,37 @@
+{
+  "name": "voice-room",
+  "version": "0.1.0",
+  "displayName": "Voice Room",
+  "description": "Talk to your sessions. Pick a session, hold the talk button or the space bar, and speak. The recording is transcribed by Kiro Crew's own speech-to-text, sent to that session as a message, and the reply is read back with the voice you chose in Settings. Hands-free mode comes in a later version.",
+  "author": "parth",
+  "license": "Apache-2.0",
+  "tags": ["voice", "speech", "push-to-talk", "chat"],
+  "highlights": [
+    "Push-to-talk to any live session from one page",
+    "Uses the gateway's own speech-to-text and text-to-speech, so no cloud account is needed",
+    "Shows what it heard before sending, and lets you stop a reply mid-sentence"
+  ],
+  "defaultEnabled": false,
+  "platform": { "os": ["macos", "linux", "windows"] },
+  "permissions": {
+    "api": [
+      "=/api/stt/status",
+      "=/api/stt/transcribe",
+      "=/api/voice/synthesize",
+      "=/api/voice/cancel",
+      "=/api/chat",
+      "/api/chat/slots",
+      "/api/config/default-agent"
+    ],
+    "events": ["chat_done", "voice_complete"]
+  },
+  "ui": {
+    "entry": "dist/index.mjs",
+    "pages": [
+      { "route": "/apps/voice-room", "label": "Voice Room", "icon": "Mic" }
+    ]
+  },
+  "configuration": [
+    "Allow browser microphone access. Pick a speech-to-text provider and a voice in Settings, Voice. The page shows whether speech-to-text is ready."
+  ]
+}
