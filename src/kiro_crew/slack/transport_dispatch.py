@@ -42,6 +42,8 @@ from kiro_crew.memory_stores import UnknownMemoryStore
 from kiro_crew.messaging import auto_title, turn_ceiling
 from kiro_crew.messaging.dashboard_live import DashboardLiveRenderer, TeeRenderer
 from kiro_crew.messaging.dispatch import (
+    _channel_session_context,
+    _channel_session_cwd,
     admit_inbound_callback,
     build_directive_consumer,
     charge_turn_failure,
@@ -827,6 +829,13 @@ async def handle_message_transport(
         _alloc: dict[str, Any] = (
             _channel_crew.allocation_kwargs() if _channel_crew else {"agent": _agent}
         )
+        # Fork: a single-session channel with a configured working folder starts
+        # its session there (slack.channels.<id>.cwd). A session recorded in a
+        # different folder is not resumed, so it cold-starts in the configured one.
+        if not _channel_crew and "cwd" not in _alloc:
+            _ch_cwd = await asyncio.to_thread(_channel_session_cwd, session_key)
+            if _ch_cwd:
+                _alloc["cwd"] = _ch_cwd
         # The claim token is minted inside the acquire, the instant get_or_create
         # returns and before any await, so the fenced re-projection reads this
         # turn's session and never a successor; the Stop count it carries cancels
@@ -1054,6 +1063,13 @@ async def handle_message_transport(
             # one-shot flag so this turn re-injects that context exactly once;
             # the finally re-arms it if this turn never lands.
             _needs_reinjection = consume_reinjection(sessions, session_key)
+            # Fork: shared channel context (slack.context_root), built on a fresh
+            # start or after a compaction, never on a resume.
+            _channel_context = ""
+            if (is_new and not resumed) or _needs_reinjection:
+                _channel_context = await asyncio.to_thread(
+                    _channel_session_context, session_key, str(_alloc.get("cwd") or "")
+                )
             # Off-loop: build_message embeds the episodic query (blocking urllib).
             full_message, _ = await run_in_embed_pool(
                 context_builder.build_message,
@@ -1078,6 +1094,7 @@ async def handle_message_transport(
                 blocks_reads=is_thread_temporary(session_key),
                 runtime_source="slack",
                 context_provider=client,
+                request_prefix_context=_channel_context or None,
                 thread_parent_text=(
                     parent_prompt_text(_thread_parent) if _thread_parent is not None else None
                 ),
