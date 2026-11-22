@@ -1748,6 +1748,14 @@ async def run(self: GatewayOrchestrator) -> None:
     # it is stopped. This is the last line a foreground gateway prints, so it
     # must not read as a step still in progress.
     print("👻 Kiro Crew gateway running — press Ctrl+C to stop")
+    # systemd notify: READY=1 now that boot is finished, then WATCHDOG=1 from
+    # this loop until shutdown, so a wedged loop misses its heartbeat and a
+    # Type=notify unit restarts the gateway. A no-op without NOTIFY_SOCKET.
+    from kiro_crew.sd_notify import run_systemd_watchdog
+
+    _sd_watchdog = asyncio.create_task(run_systemd_watchdog(shutdown_event))
+    self._background_tasks.add(_sd_watchdog)
+    _sd_watchdog.add_done_callback(self._background_tasks.discard)
     await shutdown_event.wait()
     await self._shutdown_and_exit(_watchdog)
 
