@@ -1,0 +1,35 @@
+{
+  "name": "journal-sync",
+  "version": "0.1.0",
+  "displayName": "Journal Sync",
+  "description": "Writes a dated markdown journal of what your sessions did into a folder you choose, such as a shared notes repo. Each run appends short summaries of sessions that changed since the last run.",
+  "author": "parth",
+  "license": "Apache-2.0",
+  "tags": ["journal", "notes", "summaries"],
+  "highlights": [
+    "One file per day, appended, never rewritten",
+    "Only sessions that changed since the last run",
+    "Uses the gateway's own redacted session list and summaries",
+    "Folder and limits are set in the cron message"
+  ],
+  "defaultEnabled": false,
+  "platform": { "os": ["macos", "linux", "windows"] },
+  "permissions": {
+    "cron": true
+  },
+  "crons": [
+    {
+      "name": "sync",
+      "every": 3600,
+      "silent": true,
+      "persistent_session": false,
+      "enabled": false,
+      "script": "backend/sync.py:run",
+      "message": "{\"folder\": \"~/journal\", \"limit\": 50, \"summarize\": true}"
+    }
+  ],
+  "configuration": [
+    "Edit the sync cron's message on the Schedule page: folder is the target directory, limit caps sessions per run (1 to 100), summarize asks the gateway for one-line summaries.",
+    "Then enable the sync cron. The first run only records a watermark and writes nothing."
+  ]
+}
