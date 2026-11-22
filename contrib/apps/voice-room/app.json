@@ -1,20 +1,35 @@
 {
   "name": "voice-room",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Voice Room",
-  "description": "Talk to your sessions. Pick a session, hold the talk button or the space bar, and speak. The recording is transcribed by Kiro Crew's own speech-to-text, sent to that session as a message, and the reply is read back with the voice you chose in Settings. Hands-free mode comes in a later version.",
+  "description": "Talk to your sessions. Push-to-talk sends one spoken message to the session you pick. Hands-free keeps listening, sends each request to the session you name (or the one you last spoke to), reads the reply back, and stops talking as soon as you speak. Uses Kiro Crew's own speech-to-text and text-to-speech, so no cloud account is needed.",
   "author": "parth",
   "license": "Apache-2.0",
-  "tags": ["voice", "speech", "push-to-talk", "chat"],
+  "tags": [
+    "voice",
+    "speech",
+    "push-to-talk",
+    "hands-free",
+    "chat"
+  ],
   "highlights": [
-    "Push-to-talk to any live session from one page",
-    "Uses the gateway's own speech-to-text and text-to-speech, so no cloud account is needed",
-    "Shows what it heard before sending, and lets you stop a reply mid-sentence"
+    "Two modes on one page: push-to-talk to one session, or hands-free across all of them",
+    "Name a session to address it; otherwise the request goes to the one you last spoke to",
+    "Barge-in: speaking stops the reply that is playing",
+    "Say what's next, switch to a session, or any updates, and the page answers without a model call",
+    "Uses the gateway's own speech-to-text and text-to-speech, so no cloud account is needed"
   ],
   "defaultEnabled": false,
-  "platform": { "os": ["macos", "linux", "windows"] },
+  "platform": {
+    "os": [
+      "macos",
+      "linux",
+      "windows"
+    ]
+  },
   "permissions": {
     "api": [
+      "/api/ws/stt",
       "=/api/stt/status",
       "=/api/stt/transcribe",
       "=/api/voice/synthesize",
@@ -23,15 +38,22 @@
       "/api/chat/slots",
       "/api/config/default-agent"
     ],
-    "events": ["chat_done", "voice_complete"]
+    "events": [
+      "chat_done",
+      "voice_complete"
+    ]
   },
   "ui": {
     "entry": "dist/index.mjs",
     "pages": [
-      { "route": "/apps/voice-room", "label": "Voice Room", "icon": "Mic" }
+      {
+        "route": "/apps/voice-room",
+        "label": "Voice Room",
+        "icon": "Mic"
+      }
     ]
   },
   "configuration": [
-    "Allow browser microphone access. Pick a speech-to-text provider and a voice in Settings, Voice. The page shows whether speech-to-text is ready."
+    "Allow browser microphone access. Pick a speech-to-text provider and a voice in Settings, Voice. Hands-free needs streaming speech-to-text turned on. The page shows whether speech-to-text is ready."
   ]
 }
