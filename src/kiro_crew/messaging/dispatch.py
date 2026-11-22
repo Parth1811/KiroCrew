@@ -1165,6 +1165,18 @@ class ChannelTurns:
                 # binding (``memory_store`` above), never from ``agent``: that is a
                 # kiro-cli template id, a namespace disjoint from ``cfg.agents``.
                 # Off-loop: build_message embeds the episodic query (blocking urllib).
+                # A single-session channel's shared context (slack.context_root):
+                # built from disk on a fresh start, a reset or a compaction, never
+                # on a resume (the restored transcript already holds it).
+                channel_context = ""
+                if (
+                    not deny_all_tools
+                    and not minimal_context
+                    and ((is_new and not resumed) or needs_reinjection)
+                ):
+                    channel_context = await asyncio.to_thread(
+                        _channel_session_context, session_key, str(extra.get("cwd") or "")
+                    )
                 full_message, _ = await run_in_embed_pool(
                     ctx_builder.build_message,
                     f"{cancelled_preamble}\n\n{prompt}" if cancelled_preamble else prompt,
@@ -1181,6 +1193,7 @@ class ChannelTurns:
                     user_display_name=asker.display_name,
                     skill_trigger_text=skill_trigger_text,
                     tab_notices=bracket.tab_notices,
+                    request_prefix_context=channel_context or None,
                     **typed_text_span(cancelled_preamble, prompt),
                     # A wake has nobody waiting on it, and a refused one stops its monitor.
                     _admission_timeout=None if monitor else TURN_BUILD_ADMISSION_TIMEOUT_SECS,
@@ -1851,3 +1864,56 @@ def _channel_session_cwd(session_key: str) -> str:
     except Exception:
         return ""
     return path if path and os.path.isabs(path) and os.path.isdir(path) else ""
+
+
+def _channel_display_name(cfg: Any, channel_id: str) -> str:
+    """A tracked channel's name: its tracking entry, else the cached Slack name."""
+    for entry in getattr(getattr(cfg, "slack", None), "tracking_channels", None) or []:
+        if isinstance(entry, dict) and entry.get("channel_id") == channel_id and entry.get("name"):
+            return str(entry["name"])
+    try:
+        from kiro_crew.slack.channel_resolver import ChannelNameResolver
+
+        return ChannelNameResolver().get_cached(channel_id) or ""
+    except Exception:
+        return ""
+
+
+def _channel_session_context(session_key: str, cwd: str = "") -> str:
+    """Session-start context block for a single-session Slack channel.
+
+    Returns "" unless *session_key* is a channel session (``slack:<C|G id>``) and
+    ``slack.context_root`` is set. DMs and per-thread sessions get nothing.
+    """
+    prefix, _, cid = (session_key or "").partition(":")
+    if prefix != "slack" or not cid or cid[0] not in "CG" or "." in cid:
+        return ""
+    try:
+        from kiro_crew.config import KiroCrewConfig
+        from kiro_crew.slack.channel_context import build_channel_context
+
+        cfg = KiroCrewConfig.load()
+        root = str(getattr(cfg.slack, "context_root", "") or "")
+        if not root:
+            return ""
+        channel = cfg.channel_config(cid)
+        built = build_channel_context(
+            root=root,
+            channel_id=cid,
+            channel_name=_channel_display_name(cfg, cid),
+            cwd=cwd or _channel_session_cwd(session_key),
+            context_files=tuple(getattr(channel, "context_files", ()) or ()),
+        )
+    except Exception:
+        logger.warning("channel context build failed session=%s", session_key, exc_info=True)
+        return ""
+    if built is None:
+        return ""
+    logger.info(
+        "channel context session=%s files=%d bytes=%d truncated=%s",
+        session_key,
+        len(built.files),
+        built.body_bytes,
+        built.truncated,
+    )
+    return built.text

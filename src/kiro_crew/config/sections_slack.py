@@ -318,6 +318,18 @@ class SlackConfig:
             tags=["slack"],
         ),
     )
+    context_root: str = field(
+        default="",
+        metadata=_meta(
+            "Channel Context Root",
+            "Absolute folder whose steering/*.md, slack_channels/<channel>/context.md "
+            "and the CLAUDE.md files on the way to the channel folder are sent to a "
+            "single-session channel's session when it starts or is reset. Imports "
+            "(@path lines) are expanded only for files under this folder's parent. "
+            "Empty = off.",
+            tags=["slack"],
+        ),
+    )
     channel_root_reply: bool = field(
         default=True,
         metadata=_meta(
@@ -547,6 +559,14 @@ class ChannelConfig:
             "slack.channel_single_session). Empty = the default work folder.",
         ),
     )
+    context_files: list[str] = field(
+        default_factory=list,
+        metadata=_meta(
+            "Context Files",
+            "Extra files (relative to slack.context_root, or absolute under its "
+            "parent) added to this channel's session-start context.",
+        ),
+    )
 
     @classmethod
     def from_dict(cls, data: dict) -> ChannelConfig:
@@ -561,6 +581,11 @@ class ChannelConfig:
             agent=section.get("agent"),
             thread_follow=section.get("thread_follow"),
             cwd=str(data.get("cwd") or "") if isinstance(data, dict) else "",
+            context_files=[
+                str(f)
+                for f in (data.get("context_files") if isinstance(data, dict) else None) or []
+                if isinstance(f, str) and f
+            ],
         )
 
 
